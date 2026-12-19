@@ -266,3 +266,52 @@ a más pesado:
 > Recordatorio operativo: `mirlaac` no puede leer `/var/lib/sabate-pos`, así que
 > cualquier copia de la DB se saca con `sudo install` (permitido en sudoers) y la
 > lista de copias solo se obtiene probando nombres.
+
+## Próximos pasos — optimizar el rendimiento (IDEA, sin ejecutar)
+
+El cliente dice que el sistema funciona bien; la idea es medir y sacarle
+velocidad sin romper nada. **Pendiente: que el cliente diga qué parte se siente
+lenta** (cargar la pantalla de venta, buscar, cobrar, inventario o historial) —
+eso ordena las prioridades.
+
+**Bun descartado por ahora** (2026-12-19): no publica binarios de 32 bits
+(solo x64/aarch64) y la caja es i686. Sumado a que, para Next standalone con un
+request a la vez, Node midió ~20 % más rápido y con menos RSS (issue
+oven-sh/bun#30317), y a que el binario AOT de Bun 1.5 pesa ~149 MiB. No
+reabrir sin cambiar de hardware.
+
+Candidatos, de más barato a más pesado:
+
+1. **Medir antes de tocar** (cero riesgo). En la caja: `systemctl status
+   sabate-pos` (Memory), `free -m`, `uptime`, y `curl -s -o /dev/null -w
+   '%{time_total}\n'` por ruta (`/`, `/inventario`, `/ventas`, un `POST
+   /api/sales`) con la cookie de sesión. `EXPLAIN QUERY PLAN` de las queries
+   calientes. En la máquina de desarrollo se puede correr el mismo standalone
+   con `node` y con `bun` contra `data/pos-test.db` para tener el delta real
+   (dato nomás, no para migrar).
+2. **Cachear el catálogo**: `/` y `/inventario` hacen `SELECT *` de productos +
+   **todas** las filas de `product_sizes` + categorías + marcas + tasa en cada
+   request, y serializan el catálogo entero al cliente. Cache con revalidación
+   en las mutaciones (o una sola query agregada) es el mayor ahorro de CPU/HTML.
+3. **Cache de statements** en `db/client.ts`: hoy cada uso hace `prepare()` +
+   `finalize()` (se hizo así porque `VACUUM INTO` falla con statements
+   abiertos). Cachear y liberar solo alrededor del backup.
+4. **Paginación y respuesta inmediata**: `/ventas` trae hasta 500 filas y las
+   resume en memoria; `/inventario` filtra y ordena todo en memoria. Paginar si
+   crece, y agregar `loading.tsx`/Suspense para que la UI responda al instante.
+5. **Índices**: revisar con `EXPLAIN QUERY PLAN` (`products.is_active`,
+   `sales.created_at`, `product_sizes.product_id`).
+6. **Ajustes de proceso**: `NEXT_TELEMETRY_DISABLED=1` y
+   `NODE_OPTIONS=--max-old-space-size=…` acorde a los 988 MB de la caja.
+7. **SQLite nativo en vez de WASM** (`node:sqlite` con Node ≥ 22.5, o
+   better-sqlite3): la mejora técnica más grande para las queries, y además
+   elimina el lock por directorio `<db>.lock` y la segunda conexión del backup.
+   **Requiere un Node moderno → atado al punto 8.**
+8. **Caja de 64 bits** (mini-PC usada o Raspberry Pi 4/5): el deploy actual
+   (standalone + systemd) se porta tal cual. Desbloquea Node soportado — el 18
+   de la caja está EOL y nodejs.org ya no publica `linux-x86` para v22 ni v24
+   (solo quedan builds no oficiales) —, SQLite nativo y, si algún día se quiere,
+   Bun. Es el cuello de botella real: un Atom N270 de 2008 corriendo SSR.
+
+> Recordatorio: mientras la caja siga siendo i686, cambiar de runtime no es una
+> opción — ni Bun ni un Node oficial moderno entran ahí.
