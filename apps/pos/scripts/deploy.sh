@@ -62,6 +62,9 @@ if [ "${INIT_DB:-}" = "1" ]; then
   npx tsx "$APP_DIR/scripts/seed.ts"
   $SCP_CMD "$INIT_DB" "$SERVER_USER@$SERVER_HOST:/tmp/pos-init.db"
   $SSH_CMD "$SERVER_USER@$SERVER_HOST" "sudo install -o pos -g pos -m 600 /tmp/pos-init.db $REMOTE_DB && rm -f /tmp/pos-init.db"
+  # La DB inicial no referencia fotos: las que hubiera quedan huérfanas.
+  $SSH_CMD "$SERVER_USER@$SERVER_HOST" "sudo rm -rf /var/lib/sabate-pos/uploads && sudo install -d -o pos -g pos -m 750 /var/lib/sabate-pos/uploads" \
+    || echo "   AVISO: no se pudo vaciar la carpeta de fotos (¿sudoers de setup-server.sh al día?); borrala a mano en el server."
   echo "   DB inicial enviada."
 else
   echo "== DB del server intacta (INIT_DB=1 solo para sembrarla la primera vez) =="

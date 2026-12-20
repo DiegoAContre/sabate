@@ -11,6 +11,7 @@ import {
   type PaymentMethod,
 } from '@/lib/payment';
 import { formatBsCents, formatRate, formatUsd } from '@/lib/format';
+import { photoUrl } from '@/lib/photo-url';
 import { taxBreakdown } from '@/lib/tax';
 import type { CurrentRate } from '@/lib/rate';
 import { Modal } from './modal';
@@ -265,15 +266,32 @@ export function PosScreen({
                 disabled={p.stock === 0}
                 className="flex h-40 flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <div className="min-w-0">
-                  <p className="truncate text-lg font-bold leading-tight text-slate-800">
-                    {p.name}
-                  </p>
-                  {(p.brand || p.category) && (
-                    <p className="mt-1 line-clamp-2 text-sm text-slate-600">
-                      {[p.brand, p.category].filter(Boolean).join(' · ')}
-                    </p>
+                <div className="flex min-w-0 gap-3">
+                  {photoUrl(p.id, p.photo) ? (
+                    <img
+                      src={photoUrl(p.id, p.photo)!}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-14 w-14 shrink-0 rounded-lg border border-slate-200 object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-slate-100">
+                      <svg className="h-6 w-6 fill-slate-300" viewBox="0 0 24 24">
+                        <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z" />
+                      </svg>
+                    </span>
                   )}
+                  <div className="min-w-0">
+                    <p className="truncate text-lg font-bold leading-tight text-slate-800">
+                      {p.name}
+                    </p>
+                    {(p.brand || p.category) && (
+                      <p className="mt-1 line-clamp-2 text-sm text-slate-600">
+                        {[p.brand, p.category].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                  </div>
                 </div>
                 <div className="mt-2 flex items-end justify-between gap-2">
                   <span className="text-lg font-bold text-brand">

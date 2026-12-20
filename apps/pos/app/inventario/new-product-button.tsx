@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { Brand, Category } from '@/db/schema';
 import { Modal } from '../modal';
+import { PhotoField, syncPhoto, type PhotoChange } from './photo-field';
 
 interface SizeRow {
   size: string;
@@ -32,6 +33,11 @@ export function NewProductButton({
     lowStockThreshold: '5',
   });
   const [sizes, setSizes] = useState<SizeRow[]>([emptySize()]);
+  const [photo, setPhoto] = useState<PhotoChange>({ file: null, remove: false });
+  const [photoKey, setPhotoKey] = useState(0);
+  // Si la foto falla después de crear el producto, el reintento solo sube la
+  // foto: así un doble click no crea un producto duplicado.
+  const [createdId, setCreatedId] = useState<string | null>(null);
 
   function reset() {
     setForm({
@@ -43,6 +49,9 @@ export function NewProductButton({
       lowStockThreshold: '5',
     });
     setSizes([emptySize()]);
+    setPhoto({ file: null, remove: false });
+    setPhotoKey((k) => k + 1);
+    setCreatedId(null);
     setError('');
   }
 
@@ -50,8 +59,36 @@ export function NewProductButton({
     setSizes((rows) => rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   }
 
+  // Cierra conservando lo tipeado, pero sin el estado de "ya creado": si no, al
+  // reabrir el botón solo reintentaría la foto del producto anterior.
+  function close() {
+    setCreatedId(null);
+    setError('');
+    setOpen(false);
+  }
+
+  async function finishPhoto(productId: string) {
+    setLoading(true);
+    setError('');
+    const photoError = await syncPhoto(productId, photo);
+    setLoading(false);
+    if (photoError) {
+      setError(`Producto creado, pero no se pudo guardar la foto: ${photoError}`);
+      router.refresh();
+      return;
+    }
+    setOpen(false);
+    reset();
+    router.refresh();
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (createdId) {
+      await finishPhoto(createdId);
+      return;
+    }
+
     const price = Math.round(parseFloat(form.price) * 100);
     if (!Number.isFinite(price) || price < 0) {
       setError('Precio inválido');
@@ -86,9 +123,16 @@ export function NewProductButton({
         setError(data?.error ?? 'No se pudo crear el producto');
         return;
       }
-      setOpen(false);
-      reset();
-      router.refresh();
+      const created = (await res.json().catch(() => null)) as {
+        product?: { id: string };
+      } | null;
+      const id = created?.product?.id;
+      if (!id) {
+        setError('No se pudo crear el producto');
+        return;
+      }
+      setCreatedId(id);
+      await finishPhoto(id);
     } catch {
       setError('No se pudo crear el producto');
     } finally {
@@ -105,7 +149,7 @@ export function NewProductButton({
       >
         Nuevo producto
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Nuevo producto">
+      <Modal open={open} onClose={close} title="Nuevo producto">
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -243,11 +287,18 @@ export function NewProductButton({
             </p>
           </div>
 
+          <PhotoField
+            key={photoKey}
+            current={null}
+            onChange={setPhoto}
+            disabled={loading}
+          />
+
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={close}
               disabled={loading}
               className="btn-outline hover:bg-slate-50 disabled:opacity-50"
             >
@@ -258,7 +309,7 @@ export function NewProductButton({
               disabled={loading}
               className="btn-primary hover:bg-brand-dark disabled:opacity-50"
             >
-              {loading ? 'Guardando…' : 'Crear'}
+              {loading ? 'Guardando…' : createdId ? 'Reintentar foto' : 'Crear'}
             </button>
           </div>
         </form>

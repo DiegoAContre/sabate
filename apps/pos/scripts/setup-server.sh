@@ -23,9 +23,9 @@ echo "== usuario pos =="
 id -u pos >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin pos
 getent group pos >/dev/null 2>&1 || groupadd pos
 usermod -g pos pos
-mkdir -p /opt/sabate-pos/app /var/lib/sabate-pos
+mkdir -p /opt/sabate-pos/app /var/lib/sabate-pos /var/lib/sabate-pos/uploads
 chown -R pos:pos /var/lib/sabate-pos
-chmod 750 /var/lib/sabate-pos
+chmod 750 /var/lib/sabate-pos /var/lib/sabate-pos/uploads
 
 echo "== sudoers de deploy =="
 # permite a $DEPLOY_USER solo: extraer tar + reiniciar el servicio
@@ -36,6 +36,8 @@ $DEPLOY_USER ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart sabate-pos
 $DEPLOY_USER ALL=(ALL) NOPASSWD: /usr/bin/systemctl stop sabate-pos
 $DEPLOY_USER ALL=(ALL) NOPASSWD: /usr/bin/systemctl start sabate-pos
 $DEPLOY_USER ALL=(ALL) NOPASSWD: /usr/bin/systemctl status sabate-pos
+# solo para el camino INIT_DB=1 de deploy.sh: vaciar la carpeta de fotos
+$DEPLOY_USER ALL=(ALL) NOPASSWD: /usr/bin/rm -rf /var/lib/sabate-pos/uploads
 EOF
 chmod 440 /etc/sudoers.d/pos-deploy
 visudo -cf /etc/sudoers.d/pos-deploy
@@ -65,6 +67,7 @@ Environment=PORT=80
 Environment=HOSTNAME=0.0.0.0
 Environment=AUTH_SECRET=$AUTH_SECRET
 Environment=SQLITE_PATH=/var/lib/sabate-pos/pos.db
+Environment=UPLOADS_DIR=/var/lib/sabate-pos/uploads
 Environment=BACKUP_DIR=/var/lib/sabate-pos/backups
 Environment=BACKUP_TOKEN=$BACKUP_TOKEN
 ExecStartPre=/bin/rm -f /var/lib/sabate-pos/pos.db.lock

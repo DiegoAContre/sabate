@@ -76,6 +76,7 @@ function addColumn(table: string, column: string, ddl: string) {
 if (process.env.NEXT_PHASE !== 'phase-production-build') {
   addColumn('sales', 'reference', 'reference text');
   addColumn('products', 'code', 'code text');
+  addColumn('products', 'photo', 'photo text');
   addColumn('sale_items', 'size', 'size text');
   addColumn('sale_items', 'category', 'category text');
   addColumn('stock_movements', 'size', 'size text');

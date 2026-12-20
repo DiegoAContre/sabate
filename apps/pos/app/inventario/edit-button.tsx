@@ -3,7 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { Brand, Category, Product } from '@/db/schema';
+import { photoUrl } from '@/lib/photo-url';
 import { Modal } from '../modal';
+import { PhotoField, syncPhoto, type PhotoChange } from './photo-field';
 
 interface SizeRow {
   size: string;
@@ -41,6 +43,7 @@ export function EditButton({
         }))
       : [{ size: 'ÚNICA', quantity: '0' }],
   );
+  const [photo, setPhoto] = useState<PhotoChange>({ file: null, remove: false });
 
   function setSizeRow(i: number, patch: Partial<SizeRow>) {
     setSizes((rows) => rows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
@@ -80,6 +83,14 @@ export function EditButton({
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { error?: string } | null;
         setError(data?.error ?? 'No se pudo actualizar el producto');
+        return;
+      }
+      const photoError = await syncPhoto(product.id, photo);
+      if (photoError) {
+        // Los datos del producto sí se guardaron: refrescamos la tabla y
+        // dejamos el modal abierto para que se pueda reintentar la foto.
+        setError(photoError);
+        router.refresh();
         return;
       }
       setOpen(false);
@@ -238,6 +249,12 @@ export function EditButton({
               Cambiar aquí las existencias deja un movimiento de auditoría.
             </p>
           </div>
+
+          <PhotoField
+            current={photoUrl(product.id, product.photo)}
+            onChange={setPhoto}
+            disabled={loading}
+          />
 
           {error && <p className="text-sm text-red-600">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">

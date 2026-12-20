@@ -41,6 +41,9 @@ export const products = sqliteTable(
     name: text('name').notNull(),
     // Optional SKU/code — free text, searched but not unique.
     code: text('code'),
+    // Optional photo: just the file name inside UPLOADS_DIR (null = sin foto),
+    // so the bytes never travel with a `SELECT * FROM products`.
+    photo: text('photo'),
     categoryId: text('category_id').references(() => categories.id),
     brandId: text('brand_id').references(() => brands.id),
     // Money in integer cents — same convention as the e-commerce schema.

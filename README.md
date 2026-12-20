@@ -34,7 +34,7 @@ Comandos:
 
 - Página de venta: búsqueda, selector de talla, ticket y desglose de IVA
 - Precios en USD con Bs derivados de la tasa del día
-- Inventario con tallas, código, categorías y marcas
+- Inventario con tallas, código, categorías, marcas y fotos
 - Historial de ventas con reportes por día/método y anulación
 - Usuarios con roles (dueño / vendedor)
 - Respaldo diario de la base de datos

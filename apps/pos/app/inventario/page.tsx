@@ -4,6 +4,7 @@ import { db, productSizes, products } from '@/db/client';
 import { getSession } from '@/lib/auth';
 import { getCurrentRate } from '@/lib/rate';
 import { formatBs, formatRate, formatUsd } from '@/lib/format';
+import { photoUrl } from '@/lib/photo-url';
 import { listTags } from '@/lib/tags';
 import { NewProductButton } from './new-product-button';
 import { EditButton } from './edit-button';
@@ -175,6 +176,7 @@ export default async function InventarioPage({
         <table className="w-full min-w-[52rem] text-sm">
           <thead>
             <tr className="border-b border-slate-200 text-left text-slate-500">
+              <th className="py-2">Foto</th>
               {header('nombre', 'Nombre')}
               <th className="py-2">Código</th>
               {header('categoria', 'Categoría')}
@@ -191,8 +193,22 @@ export default async function InventarioPage({
           <tbody>
             {rows.map(({ product: p, categoryName, brandName }) => {
               const sizes = sizesByProduct.get(p.id) ?? [];
+              const photo = photoUrl(p.id, p.photo);
               return (
                 <tr key={p.id} className="border-b border-slate-100">
+                  <td className="py-2">
+                    {photo ? (
+                      <img
+                        src={photo}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        className="h-10 w-10 rounded-lg border border-slate-200 object-cover"
+                      />
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
                   <td className="py-2 font-medium">{p.name}</td>
                   <td className="py-2 text-slate-600">{p.code ?? '—'}</td>
                   <td className="py-2 text-slate-600">{categoryName || '—'}</td>
@@ -249,7 +265,7 @@ export default async function InventarioPage({
             {rows.length === 0 && (
               <tr>
                 <td
-                  colSpan={isOwner ? 11 : 10}
+                  colSpan={isOwner ? 12 : 11}
                   className="py-8 text-center text-slate-500"
                 >
                   {q

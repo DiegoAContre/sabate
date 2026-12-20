@@ -236,6 +236,44 @@ shell y las tablas anchas tenían que aguantar 375 px.
   ahora excluye archivos estáticos. Verificado: typecheck, 32 tests, build,
   smoke de todas las páginas, assets 200, CSS compilado con los colores de marca.
 
+### Phase 11 — Fotos de producto — DONE (2026-12-20)
+
+Decisiones del cliente: archivos en disco + ruta en la DB; se ven en POS e
+inventario (recibo sin foto); solo el dueño las carga; se guarda **solo la
+miniatura** de 200 px; de a una, sin carga masiva.
+
+- **DB**: `products.photo` (texto, nullable) + `addColumn` en la migración de
+  arranque. Sin backfill: `null` = sin foto, así que el inventario actual se ve
+  igual (placeholder en POS e inventario).
+- **Disco**: `UPLOADS_DIR`; si no está definida, es la carpeta `uploads` al lado
+  de la DB — en la caja eso es `/var/lib/sabate-pos/uploads`, que el usuario
+  `pos` sí puede escribir, así que la unit vieja no necesita cambios para que
+  funcione. `setup-server.sh` la crea igual (`pos:pos`, 750) y exporta la variable.
+- **API** `app/api/products/[id]/photo`: `GET` (cualquier rol con sesión;
+  `Cache-Control: immutable` + `?v=<archivo>` en el `src`), `POST` multipart y
+  `DELETE` (owner). Valida tipo (JPEG/PNG/WebP) y tamaño (≤ 4 MB), el nombre lo
+  genera el server, escritura atómica (temporal + rename) y borra el anterior. La
+  URL no termina en extensión de imagen a propósito: el matcher del middleware
+  deja pasar sin sesión todo `*.jpg|png|…`.
+- **UI**: miniatura 56×56 en la tarjeta del POS y columna «Foto» en
+  `/inventario`; en los modales de nuevo/editar, selector con preview y «Quitar
+  foto». El recorte a 200 px lo hace el navegador con `<canvas>` (no hay sharp en
+  la caja de 32 bits); sin `toBlob` se sube el archivo tal cual. Vendedor: solo
+  lectura. En «Nuevo producto» la foto se sube después de crear y un fallo no
+  duplica el producto (el reintento solo sube la foto).
+- **Respaldo**: el `VACUUM INTO` copia solo la DB, así que el backup diario suma
+  la carpeta `uploads-AAAA-MM-DD/` con la misma retención de 30 días (restore =
+  DB + esa carpeta). `INIT_DB=1` vacía la carpeta de fotos.
+- **Verificado**: typecheck, 47 tests (15 nuevos: sin foto, subir/reemplazar/
+  quitar, 404/400/413, nombres no generados, default de la carpeta y la ruta con
+  el guard de dueño), build, y E2E contra el standalone — 401 sin sesión, subida,
+  servido con headers, miniaturas en `/` e `/inventario`, backup con la foto
+  copiada y borrado.
+- **Pendiente**: mirar el aspecto en la pantalla real (tarjeta del POS y modales)
+  antes de deployar. En la caja la carpeta se crea sola en la primera subida; el
+  `rm -rf` de `INIT_DB=1` sí necesita el sudoers nuevo (si no, `deploy.sh` avisa
+  y hay que borrar las fotos a mano).
+
 ## Próximos pasos — mejorar el sistema de backups (IDEA, sin ejecutar)
 
 Hoy el respaldo es: cron 03:00 → `POST /api/admin/backup` → `VACUUM INTO` en
@@ -267,51 +305,82 @@ a más pesado:
 > cualquier copia de la DB se saca con `sudo install` (permitido en sudoers) y la
 > lista de copias solo se obtiene probando nombres.
 
-## Próximos pasos — optimizar el rendimiento (IDEA, sin ejecutar)
+## Próximos pasos — rendimiento en la laptop de la caja (PLAN, sin ejecutar)
 
-El cliente dice que el sistema funciona bien; la idea es medir y sacarle
-velocidad sin romper nada. **Pendiente: que el cliente diga qué parte se siente
-lenta** (cargar la pantalla de venta, buscar, cobrar, inventario o historial) —
-eso ordena las prioridades.
+Cliente (2026-12-20): **la lentitud es en la PC de la caja** (laptop Canaima,
+navegador); desde el teléfono va rápido → el server y la red no son el cuello.
+Decisión: **medir + aligerar la web**; no app de escritorio (Electron/Tauri
+empaquetan la misma web y no la aligeran; Electron pesa ~200 MB de RAM).
+**Bun descartado** (2026-12-19): no publica binarios de 32 bits y la caja es
+i686; para Next standalone con un request a la vez Node midió ~20 % más rápido
+y con menos RSS (oven-sh/bun#30317); el binario AOT de Bun 1.5 pesa ~149 MiB.
+No reabrir sin cambiar de hardware.
 
-**Bun descartado por ahora** (2026-12-19): no publica binarios de 32 bits
-(solo x64/aarch64) y la caja es i686. Sumado a que, para Next standalone con un
-request a la vez, Node midió ~20 % más rápido y con menos RSS (issue
-oven-sh/bun#30317), y a que el binario AOT de Bun 1.5 pesa ~149 MiB. No
-reabrir sin cambiar de hardware.
+**Pendiente del cliente**: SO y versión de la laptop; navegador y versión (¿32 o
+64 bits?); RAM y CPU; cable o WiFi y distancia al router; qué acción exacta es
+la lenta y si empeora con la pestaña abierta todo el día; cuántos productos
+activos hay; si pueden instalar un navegador actualizado; si va lenta con otras
+webs; `chrome://gpu` («Hardware accelerated» o no); `df -h` de la caja.
 
-Candidatos, de más barato a más pesado:
+**Medición hecha (2026-12-20)**: build standalone + `node server.js`, catálogos
+sintéticos de 10 / 300 / 1000 productos × 4 tallas en DBs descartables, mediana de
+20 requests por ruta. Esta máquina no es la caja (8 núcleos, Node 26): los
+tiempos absolutos serán varias veces mayores en el Atom; lo que se transfiere son
+los tamaños de payload y de DOM.
 
-1. **Medir antes de tocar** (cero riesgo). En la caja: `systemctl status
-   sabate-pos` (Memory), `free -m`, `uptime`, y `curl -s -o /dev/null -w
-   '%{time_total}\n'` por ruta (`/`, `/inventario`, `/ventas`, un `POST
-   /api/sales`) con la cookie de sesión. `EXPLAIN QUERY PLAN` de las queries
-   calientes. En la máquina de desarrollo se puede correr el mismo standalone
-   con `node` y con `bun` contra `data/pos-test.db` para tener el delta real
-   (dato nomás, no para migrar).
-2. **Cachear el catálogo**: `/` y `/inventario` hacen `SELECT *` de productos +
-   **todas** las filas de `product_sizes` + categorías + marcas + tasa en cada
-   request, y serializan el catálogo entero al cliente. Cache con revalidación
-   en las mutaciones (o una sola query agregada) es el mayor ahorro de CPU/HTML.
-3. **Cache de statements** en `db/client.ts`: hoy cada uso hace `prepare()` +
-   `finalize()` (se hizo así porque `VACUUM INTO` falla con statements
-   abiertos). Cachear y liberar solo alrededor del backup.
-4. **Paginación y respuesta inmediata**: `/ventas` trae hasta 500 filas y las
-   resume en memoria; `/inventario` filtra y ordena todo en memoria. Paginar si
-   crece, y agregar `loading.tsx`/Suspense para que la UI responda al instante.
-5. **Índices**: revisar con `EXPLAIN QUERY PLAN` (`products.is_active`,
-   `sales.created_at`, `product_sizes.product_id`).
-6. **Ajustes de proceso**: `NEXT_TELEMETRY_DISABLED=1` y
-   `NODE_OPTIONS=--max-old-space-size=…` acorde a los 988 MB de la caja.
-7. **SQLite nativo en vez de WASM** (`node:sqlite` con Node ≥ 22.5, o
-   better-sqlite3): la mejora técnica más grande para las queries, y además
-   elimina el lock por directorio `<db>.lock` y la segunda conexión del backup.
-   **Requiere un Node moderno → atado al punto 8.**
-8. **Caja de 64 bits** (mini-PC usada o Raspberry Pi 4/5): el deploy actual
-   (standalone + systemd) se porta tal cual. Desbloquea Node soportado — el 18
-   de la caja está EOL y nodejs.org ya no publica `linux-x86` para v22 ni v24
-   (solo quedan builds no oficiales) —, SQLite nativo y, si algún día se quiere,
-   Bun. Es el cuello de botella real: un Atom N270 de 2008 corriendo SSR.
+| Ruta | 10 prod. | 300 prod. | 1000 prod. |
+|---|---|---|---|
+| `/` SSR / HTML | 18 ms / 27 KB | 34 ms / 362 KB | 79 ms / 1,16 MB |
+| `/` nodos DOM | 193 | 2.153 | 6.780 |
+| `/inventario` SSR / HTML | 37 ms / 132 KB | 177 ms / 3,29 MB | 662 ms / 10,9 MB |
+| `/inventario` nodos DOM | 1.528 | 40.678 | 135.178 |
+| `/ventas` (31 días) | 31 ms / 101 KB | 44 ms / 325 KB | 48 ms / 325 KB |
+| venta `POST` (3 líneas) | 24 ms | 10 ms | 11 ms |
+| RSS del server | 271 MB | 350 MB | 466 MB |
+
+Queries aisladas con el driver WASM (300 productos): productos 3,6 ms · tallas
+3,9 ms · categorías + marcas 0,35 ms · tasa 0,14 ms → **~8 ms en total**.
+
+- **SQLite/WASM no es el cuello**: ~8 ms de queries contra 34 ms (`/`) y 177 ms
+  (`/inventario`) de SSR.
+- **`/inventario` es el monstruo**: cada fila incrusta sus propios modales de
+  editar y stock (14 `<button>` y ~135 etiquetas por fila) y vuelve a serializar
+  las listas de categorías y marcas. 3,29 MB y 40.678 nodos con 300 productos.
+- **En `/` el catálogo viaja dos veces**: el 42 % de la respuesta es el payload
+  RSC que duplica el HTML ya renderizado.
+- **El JS es un costo fijo por carga**: 8 chunks, 494 KB crudos / 153 KB gz.
+- **El RSS del server crece con el catálogo** (271 → 466 MB): con 988 MB de RAM
+  en la caja, un catálogo grande es un riesgo de swap.
+
+Candidatos, reordenados con la medición:
+
+1. **`/inventario`: no renderizar los modales por fila** (montarlos al abrirlos),
+   pasar categorías y marcas una sola vez y paginar. Mayor ahorro medido: de
+   3,29 MB / 40.678 nodos a ~300 KB / ~4.000 nodos con 300 productos, y el SSR
+   del server baja ~5×.
+2. **No mandar el catálogo entero en `/`**: búsqueda en servidor con debounce
+   (`GET /api/products?q=…`, que hoy no filtra ni devuelve tallas) + primeras N
+   tarjetas con «Cargar más».
+3. Grilla del POS: `content-visibility: auto`, menos sombras/redondeos/animaciones
+   (caros sin GPU) y que no se repinte al tocar +/− del ticket (el estado del
+   carrito vive en `PosScreen`).
+4. `prefetch={false}` en los links de tablas de `/inventario` y `/ventas`: Next
+   prefetchea cada link visible y hay uno por fila.
+5. Modo lite server-rendered (tabla simple, casi sin JS) si el navegador es muy
+   viejo: evita los 494 KB de JS por carga.
+6. PWA instalable (manifest + ícono) para el «sentir app»; no aligera.
+7. Bajo impacto medido, para después: cache de statements en `db/client.ts`,
+   índices (`EXPLAIN QUERY PLAN` sobre `products.is_active`, `sales.created_at`,
+   `product_sizes.product_id`) y ajustes de proceso (`NEXT_TELEMETRY_DISABLED=1`,
+   `--max-old-space-size`).
+8. SQLite nativo en vez de WASM (`node:sqlite` con Node ≥ 22.5, o
+   better-sqlite3): hoy aporta poco (~8 ms de queries) y **requiere un Node
+   moderno → atado al punto 9.** Igual elimina el lock por directorio
+   `<db>.lock` y la segunda conexión del backup.
+9. Caja de 64 bits: el deploy actual (standalone + systemd) se porta tal cual.
+   Desbloquea Node soportado — el 18 de la caja está EOL y nodejs.org ya no
+   publica `linux-x86` para v22 ni v24 —, SQLite nativo y, si algún día se
+   quiere, Bun. Sigue siendo el techo real: un Atom N270 de 2008 corriendo SSR.
 
 > Recordatorio: mientras la caja siga siendo i686, cambiar de runtime no es una
 > opción — ni Bun ni un Node oficial moderno entran ahí.
