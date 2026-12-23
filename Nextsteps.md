@@ -274,6 +274,40 @@ miniatura** de 200 px; de a una, sin carga masiva.
   `rm -rf` de `INIT_DB=1` sí necesita el sudoers nuevo (si no, `deploy.sh` avisa
   y hay que borrar las fotos a mano).
 
+### Phase 12 — Inventario ligero — DONE (2026-12-23)
+
+Cliente (2026-12-23): la laptop de la caja es un **Intel Atom N455 con Windows 7
+y Chrome de 32 bits**, por cable; lo lento es la búsqueda en el inventario y la
+factura; el catálogo real ronda los **200 productos**. Con ese catálogo la tabla
+completa pesaba **2,39 MB de HTML y 29.589 nodos**.
+
+- **Modales bajo demanda**: `app/modal.tsx` ya no monta nada mientras está
+  cerrado. Antes cada fila del inventario dejaba en el HTML su `<dialog>` de
+  editar y de stock (602 diálogos, 2.809 botones y 3.410 inputs con 200 filas).
+- **Categorías y marcas una sola vez**: `app/inventario/tags-context.tsx` las
+  pasa por contexto y `EditButton` dejó de recibirlas en sus props («Camisas»
+  aparecía 238 veces en la respuesta; ahora 9).
+- **Paginación server-side** de 50 filas (`?page=`, conserva `q`/`sort`/`dir`,
+  con Anterior/Siguiente y `prefetch={false}` en los links de página y de orden).
+  El filtro y el orden siguen resolviéndose en memoria; lo que se achica es lo
+  que se manda.
+
+Medido con el mismo catálogo sintético de 200 productos, antes → después:
+
+| | antes | después |
+|---|---|---|
+| HTML de `/inventario` | 2,39 MB (80 KB gz) | **184 KB** (17 KB gz) |
+| nodos DOM | 29.589 | **1.116** |
+| SSR (mediana) | 115 ms | **28 ms** |
+| `<dialog>` / `<button>` / `<input>` | 602 / 2.809 / 3.410 | 1 / 155 / 3 |
+
+El `<dialog>` que queda es el drawer del navbar. `?q=camisa` pasó de 427 KB a
+130 KB. Verificado: typecheck, 47 tests, build y la medición repetida.
+
+- **Pendiente**: probar en la pantalla real que los modales abren y cierran bien.
+  El cambio de `modal.tsx` es de una sola pieza y alcanza también al selector de
+  tallas del POS.
+
 ## Próximos pasos — mejorar el sistema de backups (IDEA, sin ejecutar)
 
 Hoy el respaldo es: cron 03:00 → `POST /api/admin/backup` → `VACUUM INTO` en
@@ -307,20 +341,24 @@ a más pesado:
 
 ## Próximos pasos — rendimiento en la laptop de la caja (PLAN, sin ejecutar)
 
-Cliente (2026-12-20): **la lentitud es en la PC de la caja** (laptop Canaima,
-navegador); desde el teléfono va rápido → el server y la red no son el cuello.
-Decisión: **medir + aligerar la web**; no app de escritorio (Electron/Tauri
-empaquetan la misma web y no la aligeran; Electron pesa ~200 MB de RAM).
+Cliente (2026-12-23): la laptop de la caja es un **Intel Atom N455 con Windows 7
+y Chrome de 32 bits en su última versión**, **por cable**; lo lento es la
+**búsqueda de productos en el inventario** y la **factura**; el catálogo real
+ronda los **200 productos**. El cable descarta la red y el teléfono ya descartaba
+el server: el costo está en el navegador (payload, DOM y JS). Decisión: **medir +
+aligerar la web**; no app de escritorio (Electron/Tauri empaquetan la misma web y
+no la aligeran; Electron pesa ~200 MB de RAM).
 **Bun descartado** (2026-12-19): no publica binarios de 32 bits y la caja es
 i686; para Next standalone con un request a la vez Node midió ~20 % más rápido
 y con menos RSS (oven-sh/bun#30317); el binario AOT de Bun 1.5 pesa ~149 MiB.
 No reabrir sin cambiar de hardware.
 
-**Pendiente del cliente**: SO y versión de la laptop; navegador y versión (¿32 o
-64 bits?); RAM y CPU; cable o WiFi y distancia al router; qué acción exacta es
-la lenta y si empeora con la pestaña abierta todo el día; cuántos productos
-activos hay; si pueden instalar un navegador actualizado; si va lenta con otras
-webs; `chrome://gpu` («Hardware accelerated» o no); `df -h` de la caja.
+**Hecho**: Fase A — inventario ligero (Phase 12). **Pendientes**: Fase B (sacar
+el `router.refresh()` de `cobrar()` para que la factura no pague el catálogo
+entero) y Fase C (navegador: pedir `chrome://version` y si el SO es de 32 o 64
+bits; Firefox 115 ESR si es de 32; y un `browserslist` para que Lightning CSS
+baje el CSS moderno —hoy el CSS compilado usa `oklch()`, `color-mix()` y
+`@property`, que ningún navegador de Windows 7 soporta del todo—).
 
 **Medición hecha (2026-12-20)**: build standalone + `node server.js`, catálogos
 sintéticos de 10 / 300 / 1000 productos × 4 tallas en DBs descartables, mediana de

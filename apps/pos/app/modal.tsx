@@ -19,19 +19,17 @@ export function Modal({
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!open || !el) return;
     // ESC closes the native dialog — sync parent state so reopen works.
     const handleClose = () => onCloseRef.current();
     el.addEventListener('close', handleClose);
+    if (!el.open) el.showModal();
     return () => el.removeEventListener('close', handleClose);
-  }, []);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (open && !el.open) el.showModal();
-    if (!open && el.open) el.close();
   }, [open]);
+
+  // Cerrado no monta nada: antes cada fila del inventario dejaba su <dialog>
+  // en el HTML (cientos de inputs y botones invisibles por página).
+  if (!open) return null;
 
   return (
     // m-auto: Tailwind preflight resets the UA dialog margin that centers it.

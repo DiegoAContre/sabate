@@ -2,10 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { Brand, Category, Product } from '@/db/schema';
+import type { Product } from '@/db/schema';
 import { photoUrl } from '@/lib/photo-url';
 import { Modal } from '../modal';
 import { PhotoField, syncPhoto, type PhotoChange } from './photo-field';
+import { useTags } from './tags-context';
 
 interface SizeRow {
   size: string;
@@ -15,15 +16,13 @@ interface SizeRow {
 export function EditButton({
   product,
   sizes: initialSizes,
-  categories,
-  brands,
 }: {
   product: Product;
   sizes: { size: string; quantity: number }[];
-  categories: Category[];
-  brands: Brand[];
 }) {
   const router = useRouter();
+  // Del contexto, no de las props: antes cada fila repetía las dos listas.
+  const { categories, brands } = useTags();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');

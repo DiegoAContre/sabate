@@ -47,10 +47,13 @@ app/api/exchange-rate/ # POST the day's Bs/$ rate (owner)
 app/api/admin/backup/  # POST daily VACUUM INTO copy (owner session or BACKUP_TOKEN)
 app/nav.tsx            # client: brand navbar (logo, role-based links with active state, avatar + logout); mobile drawer
 app/globals.css        # brand tokens (@theme: magenta/azul + slate) + input base + card/btn-primary/btn-outline
+app/modal.tsx          # native <dialog> wrapper (ESC-safe); renders nothing while closed, so a
+                       # table row never ships its edit/stock dialogs in the HTML
 app/pos-screen.tsx     # client: search (name/code) + product card grid + ticket sidebar + per-size picker + IVA breakdown + reference + Cobrar
 app/receipt.tsx        # printable customer-facing ticket ($ + Bs, base imponible/IVA, método, referencia, talla — no seller, no rate; líneas «Categoría - Nombre»)
-app/inventario/        # product table (search nombre/código/marca/categoría, sortable headers, photo + code + per-size breakdown) + modals: create/edit/stock/deactivate (owner; seller read-only)
+app/inventario/        # product table (search nombre/código/marca/categoría, sortable headers, photo + code + per-size breakdown, paginated 50 rows via ?page=) + modals: create/edit/stock/deactivate (owner; seller read-only)
 app/inventario/photo-field.tsx  # client: file picker, 200 px canvas thumbnail, «Quitar foto», upload
+app/inventario/tags-context.tsx  # client: categories/brands context, so the row buttons don't repeat them per row
 app/inventario/clasificacion/  # categories + brands lists (owner): add, rename, delete
 app/inventario/stock-bajo/  # low-stock view (sellers too, read-only)
 app/ventas/            # sales list + day/method totals + date filter (owner)
