@@ -308,6 +308,22 @@ El `<dialog>` que queda es el drawer del navbar. `?q=camisa` pasó de 427 KB a
   El cambio de `modal.tsx` es de una sola pieza y alcanza también al selector de
   tallas del POS.
 
+### Phase 13 — Factura sin refresco del catálogo — DONE (2026-12-23)
+
+Cliente: la factura era una de las dos pantallas lentas. `cobrar()` llamaba
+`router.refresh()` apenas registraba la venta, así que el navegador volvía a
+bajar y re-renderizar todo el catálogo de la pantalla de venta (313 KB con 200
+productos) mientras se estaba viendo el recibo.
+
+- `app/pos-screen.tsx`: `cobrar()` ya no refresca. «Nueva venta» pide el
+  catálogo fresco con `router.refresh()` dentro de `useTransition` y recién
+  cuando termina cierra el recibo; mientras tanto el botón queda en
+  «Actualizando…» y deshabilitado. Así nunca se ve una grilla con existencias
+  que ya se vendieron (si el refresco falla, se cierra igual y queda el stock
+  viejo, que el server igual valida al vender).
+- Verificado: typecheck, 47 tests, build. **Pendiente**: probar el flujo en el
+  navegador (vender → factura → «Nueva venta» con el stock ya descontado).
+
 ## Próximos pasos — mejorar el sistema de backups (IDEA, sin ejecutar)
 
 Hoy el respaldo es: cron 03:00 → `POST /api/admin/backup` → `VACUUM INTO` en
@@ -353,12 +369,12 @@ i686; para Next standalone con un request a la vez Node midió ~20 % más rápid
 y con menos RSS (oven-sh/bun#30317); el binario AOT de Bun 1.5 pesa ~149 MiB.
 No reabrir sin cambiar de hardware.
 
-**Hecho**: Fase A — inventario ligero (Phase 12). **Pendientes**: Fase B (sacar
-el `router.refresh()` de `cobrar()` para que la factura no pague el catálogo
-entero) y Fase C (navegador: pedir `chrome://version` y si el SO es de 32 o 64
-bits; Firefox 115 ESR si es de 32; y un `browserslist` para que Lightning CSS
-baje el CSS moderno —hoy el CSS compilado usa `oklch()`, `color-mix()` y
-`@property`, que ningún navegador de Windows 7 soporta del todo—).
+**Hecho**: Fase A — inventario ligero (Phase 12) y Fase B — factura sin refresco
+del catálogo (Phase 13). **Pendiente**: Fase C (navegador: pedir
+`chrome://version` y si el SO es de 32 o 64 bits; Firefox 115 ESR si es de 32; y
+un `browserslist` para que Lightning CSS baje el CSS moderno —hoy el CSS
+compilado usa `oklch()`, `color-mix()` y `@property`, que ningún navegador de
+Windows 7 soporta del todo—).
 
 **Medición hecha (2026-12-20)**: build standalone + `node server.js`, catálogos
 sintéticos de 10 / 300 / 1000 productos × 4 tallas en DBs descartables, mediana de

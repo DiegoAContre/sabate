@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Product } from '@/db/schema';
@@ -56,6 +56,25 @@ export function PosScreen({
     sale: ReceiptSale;
     items: ReceiptItem[];
   } | null>(null);
+
+  // «Nueva venta» pide el catálogo fresco y recién entonces cierra el recibo:
+  // así nunca se ve una grilla con existencias que ya se vendieron.
+  const [isPending, startTransition] = useTransition();
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    if (closing && !isPending) {
+      setClosing(false);
+      setSale(null);
+    }
+  }, [closing, isPending]);
+
+  function nuevaVenta() {
+    setClosing(true);
+    startTransition(() => {
+      router.refresh();
+    });
+  }
 
   const rateOk = rate?.isValid ?? false;
 
@@ -154,7 +173,7 @@ export function PosScreen({
       setLines([]);
       setQuery('');
       setReference('');
-      router.refresh(); // fresh stock levels for the next sale
+      // Sin router.refresh() acá: el catálogo se vuelve a pedir en «Nueva venta».
     } catch {
       setError('Error de conexión');
     } finally {
@@ -165,7 +184,7 @@ export function PosScreen({
   if (sale) {
     return (
       <div>
-        <div className="mb-6 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">
+        <div className="no-print mb-6 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">
           <svg className="h-5 w-5 fill-current" viewBox="0 0 24 24">
             <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
           </svg>
@@ -184,10 +203,11 @@ export function PosScreen({
           </button>
           <button
             type="button"
-            onClick={() => setSale(null)}
-            className="btn-outline hover:bg-slate-50"
+            onClick={nuevaVenta}
+            disabled={closing}
+            className="btn-outline hover:bg-slate-50 disabled:opacity-50"
           >
-            Nueva venta
+            {closing ? 'Actualizando…' : 'Nueva venta'}
           </button>
         </div>
       </div>
